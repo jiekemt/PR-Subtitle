@@ -32,7 +32,8 @@
 模型包包含：Qwen3-ASR 0.6B Q8、SenseVoice-Small Q8、SPX Aligner，以及自包含 Python 3.11（PyTorch 2.9.1+cu128）与 `crispasr` 推理库。
 
 - 模型包路径必须是**纯英文 ASCII 路径**（不能含中文）。
-- 模型包体积约 4.9 GB，超出 GitHub Release 单文件 2 GB 上限，因此本仓库不直接附单文件模型包下载；请从作者提供的其他分发渠道获取，或参考下方结构自行组装。
+- **模型包下载（7z 分卷）**：[Release · Speech-Model-Pack v1（AU / PR 通用）](https://github.com/jiekemt/AU-Subtitle/releases/tag/model-pack-v1)。因 GitHub Release 单文件上限为 2 GB，模型包分成 3 卷：`Speech-Model-Pack.7z.001`～`.003`（附 `SHA256SUMS.txt`）。
+- 解压方法：把 3 个分卷下载到**同一文件夹**，用 7-Zip（或新版 WinRAR / Bandizip）打开 `.001` 解压到纯英文路径即可。
 
 打开面板右上角「设置（齿轮）」→「模型包目录」（默认 `C:/Adobe/Speech-Model-Pack`），改成你实际的模型包目录后点「检测」，确认 Python、`crispasr`、Qwen3-ASR、SenseVoice、SPX 全部就绪。
 

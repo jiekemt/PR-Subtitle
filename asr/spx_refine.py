@@ -136,6 +136,55 @@ def run_server(a) -> int:
     }
     lock = threading.Lock()
 
+    owners = {}  # pid -> {"handle": 内核句柄, "last_seen": 心跳时间}
+    owners_guard = threading.Lock()
+    owners_meta = {"had": False}
+
+    def _add_owner(pid):
+        pid = int(pid)
+        if pid <= 0:
+            return
+        h = 0
+        if os.name == "nt":
+            try:
+                import ctypes
+                h = int(ctypes.windll.kernel32.OpenProcess(0x100000, False, pid) or 0)  # SYNCHRONIZE
+            except Exception:
+                h = 0
+        with owners_guard:
+            if pid in owners:
+                owners[pid]["last_seen"] = time.time()
+            else:
+                owners[pid] = {"handle": h, "last_seen": time.time()}
+            owners_meta["had"] = True
+
+    def _prune_owners():
+        now = time.time()
+        with owners_guard:
+            dead = []
+            for pid, ent in owners.items():
+                gone = now - ent["last_seen"] > 15.0  # 15秒无面板心跳视为面板已退出
+                if not gone and os.name == "nt" and ent["handle"]:
+                    try:
+                        import ctypes
+                        gone = ctypes.windll.kernel32.WaitForSingleObject(ent["handle"], 0) == 0  # 宿主进程已终止
+                    except Exception:
+                        pass
+                if gone:
+                    dead.append(pid)
+            for pid in dead:
+                ent = owners.pop(pid)
+                if os.name == "nt" and ent.get("handle"):
+                    try:
+                        import ctypes
+                        ctypes.windll.kernel32.CloseHandle(ent["handle"])
+                    except Exception:
+                        pass
+            return len(owners)
+
+    if int(getattr(a, "owner_pid", 0) or 0):
+        _add_owner(a.owner_pid)
+
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.0"
 
@@ -180,6 +229,15 @@ def run_server(a) -> int:
                 self._send(403, {"ok": False, "error": "forbidden"})
                 return
             route = self.path.split("?")[0]
+            if route == "/owner":
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                    body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+                    _add_owner(int(body.get("pid") or 0))
+                    self._send(200, {"ok": True})
+                except Exception as exc:  # noqa: BLE001
+                    self._send(400, {"ok": False, "error": f"{exc}"})
+                return
             if route == "/shutdown":
                 self._send(200, {"ok": True})
                 threading.Thread(target=httpd.shutdown, daemon=True).start()
@@ -221,7 +279,16 @@ def run_server(a) -> int:
 
     def watchdog():
         while True:
-            time.sleep(2.0)
+            time.sleep(1.5)
+            remaining = _prune_owners()
+            if owners_meta["had"] and remaining == 0:
+                sys.stderr.write("所属面板/宿主(AU或PR)已全部关闭，自动释放 SPX 常驻服务\n")
+                sys.stderr.flush()
+                try:
+                    httpd.shutdown()
+                except Exception:  # noqa: BLE001
+                    pass
+                return
             if time.time() - state["last_used"] > idle_timeout:
                 try:
                     httpd.shutdown()
@@ -259,7 +326,7 @@ def run_server(a) -> int:
     return 0
 
 
-def spawn_detached_server(model: str, device: str, quality: str, port: int, idle_timeout: float) -> None:
+def spawn_detached_server(model: str, device: str, quality: str, port: int, idle_timeout: float, owner_pid: int = 0) -> None:
     helper = str(Path(__file__).resolve())
     py = sys.executable
     pyw = str(Path(py).with_name("pythonw.exe"))
@@ -268,7 +335,7 @@ def spawn_detached_server(model: str, device: str, quality: str, port: int, idle
     log_path = Path(tempfile.gettempdir()) / f"au_spx_service_{int(port)}.log"
     cmd = [py, "-X", "utf8", helper, "--serve",
            "--model", model, "--device", device, "--quality", quality,
-           "--port", str(int(port)), "--idle-timeout", str(float(idle_timeout))]
+           "--port", str(int(port)), "--idle-timeout", str(float(idle_timeout)), "--owner-pid", str(int(owner_pid))]
     env = dict(os.environ, PYTHONUTF8="1", HF_HUB_OFFLINE="1",
                TRANSFORMERS_OFFLINE="1", TOKENIZERS_PARALLELISM="false")
     inner = subprocess.list2cmdline(cmd)
@@ -333,7 +400,7 @@ def run_warm(a) -> int:
         h = None
 
     if h is None:
-        spawn_detached_server(model_abs, a.device, a.quality, port, idle_timeout)
+        spawn_detached_server(model_abs, a.device, a.quality, port, idle_timeout, int(getattr(a, "owner_pid", 0) or 0))
 
     last_err = ""
     while time.time() < deadline:
@@ -364,6 +431,7 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=0)
     ap.add_argument("--idle-timeout", type=float, default=DEFAULT_IDLE_TIMEOUT)
     ap.add_argument("--timeout", type=float, default=90.0)
+    ap.add_argument("--owner-pid", type=int, default=0)
     ap.add_argument("--pcm")
     ap.add_argument("--sr", type=int, default=16000)
     ap.add_argument("--tasks")

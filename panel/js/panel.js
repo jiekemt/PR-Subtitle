@@ -1299,7 +1299,21 @@ function applySpxBtnState(mode, info) {
     btn.title = "提前把 SPX 对齐模型加载进后台常驻服务（10 分钟无任务自动退出）";
   }
 }
+  function touchSpxOwner() {
+    try {
+      if (typeof process === "undefined" || !process.pid) { return; }
+      var ports = [17893, 17894];
+      for (var i = 0; i < ports.length; i++) {
+        var x = new XMLHttpRequest();
+        x.open("POST", "http://127.0.0.1:" + ports[i] + "/owner", true);
+        x.timeout = 1200;
+        x.setRequestHeader("Content-Type", "application/json");
+        x.send(JSON.stringify({ pid: process.pid }));
+      }
+    } catch (eT) { }
+  }
 function refreshSpxWarmUI() {
+  touchSpxOwner();
   if (!$("btnWarmSpx")) { return; }
   var got = { a: null, b: null, n: 0 };
   function done() {
@@ -1334,7 +1348,7 @@ function warmSpxModel() {
   var helper = ROOT + "/asr/spx_refine.py";
   var dev = CFG.gpu === false ? "cpu" : "auto";
   var args = ["-X", "utf8", helper, "--warm", "--model", inf.root + "/models/spx-aligner",
-              "--device", dev, "--quality", "fast"];
+              "--device", dev, "--quality", "fast", "--owner-pid", String(typeof process !== "undefined" && process.pid || 0)];
   var outBuf = "", errBuf = "", done = false;
   var child;
   try {

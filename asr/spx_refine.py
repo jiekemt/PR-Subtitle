@@ -114,6 +114,16 @@ class _SpxHTTPServer(ThreadingHTTPServer):
 
 def run_server(a) -> int:
     import numpy as np
+    if os.name == "nt":
+        # 无控制台模式：把 fd 1/2 重定向到日志文件，供 GUI 子系统 pythonw 直接输出
+        try:
+            lp = open(str(Path(tempfile.gettempdir()) / f"au_spx_service_{int(a.port or default_port(a.device))}.log"), "ab", buffering=0)
+            os.dup2(lp.fileno(), 1)
+            os.dup2(lp.fileno(), 2)
+            sys.stdout = open(1, "w", encoding="utf-8", closefd=False, buffering=1)
+            sys.stderr = open(2, "w", encoding="utf-8", closefd=False, buffering=1)
+        except Exception:
+            pass
 
     port = int(a.port or default_port(a.device))
     idle_timeout = float(a.idle_timeout or DEFAULT_IDLE_TIMEOUT)
@@ -252,6 +262,9 @@ def run_server(a) -> int:
 def spawn_detached_server(model: str, device: str, quality: str, port: int, idle_timeout: float) -> None:
     helper = str(Path(__file__).resolve())
     py = sys.executable
+    pyw = str(Path(py).with_name("pythonw.exe"))
+    if os.path.exists(pyw):
+        py = pyw  # GUI 子系统解释器，不分配控制台窗口
     log_path = Path(tempfile.gettempdir()) / f"au_spx_service_{int(port)}.log"
     cmd = [py, "-X", "utf8", helper, "--serve",
            "--model", model, "--device", device, "--quality", quality,
@@ -259,9 +272,10 @@ def spawn_detached_server(model: str, device: str, quality: str, port: int, idle
     env = dict(os.environ, PYTHONUTF8="1", HF_HUB_OFFLINE="1",
                TRANSFORMERS_OFFLINE="1", TOKENIZERS_PARALLELISM="false")
     inner = subprocess.list2cmdline(cmd)
-    cmdline = 'cmd /c "' + inner + ' >> "' + str(log_path) + '" 2>&1"'
+    cmdline = inner  # pythonw 为 GUI 子系统且无 cmd /c 包装，不创建控制台窗口
     ps = ("$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create "
-          "-Arguments @{ CommandLine = '" + cmdline.replace("'", "''") + "' }; exit [int]$r.ReturnValue")
+          "-Arguments @{ CommandLine = '" + cmdline.replace("'", "''") + "' }; "
+          "if ($null -eq $r -or $r.ReturnValue -ne 0) { exit 1 }; exit 0")
     enc = base64.b64encode(ps.encode("utf-16-le")).decode("ascii")
     ps_exe = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     if os.name == "nt":
@@ -274,10 +288,9 @@ def spawn_detached_server(model: str, device: str, quality: str, port: int, idle
         except Exception:
             pass
     log_f = open(log_path, "ab", buffering=0)
-    flags = 0
-    if os.name == "nt":
-        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    for fl in (flags | 0x01000000, flags):
+    base_flags = (getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+                  | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+    for fl in (base_flags, getattr(subprocess, "DETACHED_PROCESS", 0)):  # 注意 DETACHED_PROCESS 不与 CREATE_NO_WINDOW 混用
         try:
             subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log_f, stderr=log_f,
                              close_fds=True, creationflags=fl, env=env)

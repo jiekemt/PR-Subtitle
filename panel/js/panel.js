@@ -1338,7 +1338,9 @@ function warmSpxModel() {
   var outBuf = "", errBuf = "", done = false;
   var child;
   try {
-    child = node.cp.spawn(inf.py, args, { cwd: ROOT, windowsHide: true });
+    var warmPy = inf.py;
+    try { var wpy = inf.py.replace(/python\.exe$/i, "pythonw.exe"); if (wpy !== inf.py && node.fs && node.fs.existsSync(wpy)) { warmPy = wpy; } } catch (eP) { }
+    child = node.cp.spawn(warmPy, args, { cwd: ROOT, windowsHide: true });
   } catch (e) {
     _spxWarmBusy = false;
     if (btn) { btn.disabled = false; }

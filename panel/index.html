@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PR 字幕助手</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <div class="brandline">
+      <div class="brand">PR 字幕助手<span class="v">v1.7.0</span></div>
+      <div class="spacer"></div>
+      <button class="iconbtn" id="btnHelp" title="帮助">?</button>
+      <button class="iconbtn" id="btnSettings" title="设置">⚙</button>
+    </div>
+    <div class="seqline">
+      <span class="dot" id="seqDot"></span>
+      <span class="seqname" id="seqName">未连接 Premiere 序列</span>
+      <span class="seqmeta" id="seqMeta"></span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button data-tab="asr" class="active">① 识别音频</button>
+    <button data-tab="script">② 匹配文稿</button>
+    <button data-tab="result">③ 字幕结果<span class="badge" id="tabBadge">0</span></button>
+  </nav>
+
+  <main>
+    <!-- ============ ASR ============ -->
+    <section id="tab-asr" class="tabpage active">
+      <div class="card">
+        <h3 class="sec">从时间线识别</h3>
+        <div class="hint">导出当前序列的音频（按「导出范围」取整段 / 入点–出点 / 选中片段），用本机模型识别成带时间码的字幕。时间码与时间线一致，不会从 0 重新开始；首次使用请确认设置里的运行环境正常。</div>
+        <div class="btnrow">
+          <button class="btn primary" id="btnAsrSeq">识别当前序列</button>
+          <button class="btn" id="btnPickAudio">选择音频文件…</button>
+        </div>
+        <div class="scriptfile" id="audioFileRow" style="display:none">
+          <span>🎵</span><span class="name" id="audioFileName"></span>
+          <button class="iconbtn" id="btnClearAudio" title="移除">×</button>
+        </div>
+        <div class="hint" id="audioOnlyHint" style="display:none;margin-top:6px">将识别所选音频文件（时间从 0 开始）。</div>
+      </div>
+
+      <div class="card">
+        <h3 class="sec">识别选项</h3>
+        <div class="field">
+          <label>语言</label>
+          <select id="asrLang" class="grow">
+            <option value="zh">中文（含中英混说）</option>
+            <option value="en">英语</option>
+            <option value="ja">日语</option>
+            <option value="ko">韩语</option>
+            <option value="auto">自动检测</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>每行最多</label>
+          <input type="number" id="asrMaxChars" min="8" max="40" step="1" style="width:64px">
+          <span class="hint">字（超出会按标点和停顿断行）</span>
+        </div>
+        <div class="field">
+          <label>导出范围</label>
+          <select id="asrRange" class="grow">
+            <option value="auto">自动（有入点/出点就用，否则整段）</option>
+            <option value="entire">整段序列（从 0 开始）</option>
+            <option value="inout">仅入点–出点</option>
+            <option value="select">仅选中片段</option>
+          </select>
+        </div>
+        <div class="inline" style="margin-top:9px">
+          <label class="checkline"><input type="checkbox" id="asrGpu">GPU 加速</label>
+          <label class="checkline"><input type="checkbox" id="asrSnap">吸附静音边界</label>
+        </div>
+      </div>
+
+      <div class="card" style="padding-bottom:10px">
+        <div id="progressAsr" class="progresswrap">
+          <div class="pbar"><i></i></div>
+          <div class="pmeta"><span class="pmsg">准备中…</span><span class="elapsed"></span></div>
+        </div>
+        <div class="btnrow" id="asrRunRow" style="display:none">
+          <button class="btn danger small" id="btnAsrStop">停止</button>
+        </div>
+        <div id="logAsr" class="logbox" style="display:none"></div>
+      </div>
+    </section>
+
+    <!-- ============ SCRIPT ============ -->
+    <section id="tab-script" class="tabpage">
+      <div class="card">
+        <h3 class="sec">标准文稿</h3>
+        <div class="hint">支持 .txt / .md / .srt / .docx。文稿按行或按句切分后，逐字对齐到音频；没读到的行会被标为“未匹配”。同样受「导出范围」控制，时间码沿用时间线位置。</div>
+        <div class="drop" id="scriptDrop">
+          <div class="big">点击选择文稿，或拖到这里</div>
+          <div class="small">.txt  .md  .srt  .docx</div>
+        </div>
+        <div class="scriptfile" id="scriptFileRow" style="display:none">
+          <span>📄</span><span class="name" id="scriptFileName"></span>
+          <button class="iconbtn" id="btnClearScript" title="移除">×</button>
+        </div>
+        <div class="scriptpreview" id="scriptPreview" style="display:none"></div>
+        <div class="btnrow">
+          <button class="btn primary" id="btnAlign">对齐到当前序列</button>
+          <button class="btn" id="btnAlignAudio" style="display:none">对齐到所选音频</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="sec">对齐选项</h3>
+        <div class="field">
+          <label>断句方式</label>
+          <select id="alignMode" class="grow">
+            <option value="auto">自动（按句号等重新断句，推荐）</option>
+            <option value="line">严格按文稿每行（不合并）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>导出范围</label>
+          <select id="alignRange" class="grow">
+            <option value="auto">自动（有入点/出点就用，否则整段）</option>
+            <option value="entire">整段序列（从 0 开始）</option>
+            <option value="inout">仅入点–出点</option>
+            <option value="select">仅选中片段</option>
+          </select>
+        </div>
+        <div class="inline" style="margin-top:9px">
+          <label class="checkline"><input type="checkbox" id="alignKeepPunct">保留句末标点</label>
+          <label class="checkline"><input type="checkbox" id="alignGpu" checked>GPU 加速</label>
+        </div>
+        <div class="inline" style="margin-top:8px">
+          <button class="btn" id="btnWarmSpx" title="提前把 SPX 对齐模型加载进后台常驻服务（10 分钟无任务自动退出），识别与文稿匹配时无需再冷启动">预热对齐模型</button>
+          <span class="hint">SPX 对齐模型常驻加速 · 10 分钟空闲自动退出</span>
+        </div>
+      </div>
+
+      <div class="card" style="padding-bottom:10px">
+        <div id="progressScript" class="progresswrap">
+          <div class="pbar"><i></i></div>
+          <div class="pmeta"><span class="pmsg">准备中…</span><span class="elapsed"></span></div>
+        </div>
+        <div class="btnrow" id="scriptRunRow" style="display:none">
+          <button class="btn danger small" id="btnScriptStop">停止</button>
+        </div>
+        <div id="warnings" class="warnings"></div>
+        <div id="logScript" class="logbox" style="display:none"></div>
+      </div>
+    </section>
+
+    <!-- ============ RESULT ============ -->
+    <section id="tab-result" class="tabpage">
+      <div class="restools">
+        <span class="count" id="resCount">0 条</span>
+        <button class="btn small ghost" id="btnSelectAll">全选</button>
+        <button class="btn small ghost" id="btnSelectNone">全不选</button>
+        <button class="btn small ghost" id="btnInvert">反选</button>
+        <span class="sep"></span>
+        <button class="btn small ghost" id="btnMerge" title="把选中的行合并成一条">合并</button>
+        <button class="btn small danger" id="btnDelete">删除</button>
+        <button class="btn small ghost" id="btnClearMarkers" title="清除插件写入的 SUB 标记">清标记</button>
+        <span class="sep"></span>
+        <span class="offsetbox">平移 <input type="number" id="offsetInput" step="0.05" value="0"> 秒 <button class="btn small ghost" id="btnShift">应用</button></span>
+        <span class="offsetbox" title="封闭间隙：把短于此值的缝隙用前一条字幕的尾部填满（尾巴最多顶到后一条的开头）">间隙 <input type="number" id="gapInput" step="10" min="0" max="5000" value="300" style="width:50px"> ms <button class="btn small ghost" id="btnCloseGaps" title="封闭短于该毫秒数的间隙">封闭</button></span>
+      </div>
+      <div class="resultlist" id="resultList">
+        <div class="empty"><div class="big">🎬</div>还没有字幕结果<br>先在“识别音频”或“匹配文稿”里生成</div>
+      </div>
+      <div class="resfooter">
+        <button class="btn" id="btnExportSrt" title="把选中的字幕导出为 .srt 文件">导出 SRT</button>
+        <button class="btn" id="btnMarkers" title="在时间线上打标记（可清除，适合预览）">写标记</button>
+        <button class="btn primary wide" id="btnWriteCaptions">写入字幕轨</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- settings -->
+<div class="overlay" id="settingsOverlay">
+  <div class="modal">
+    <h2>设置</h2>
+    <div class="body">
+      <div class="field"><label>语言</label>
+        <select id="setLang" class="grow">
+          <option value="zh">中文</option><option value="en">英语</option>
+          <option value="ja">日语</option><option value="ko">韩语</option><option value="auto">自动</option>
+        </select>
+      </div>
+      <div class="field"><label>每行最多</label><input type="number" id="setMaxChars" min="8" max="40" style="width:64px"><span class="hint">字（只数内容字，标点不算）</span></div>
+      <div class="field"><label>硬上限</label><input type="number" id="setHardMax" min="8" max="60" style="width:64px"><span class="hint">字（绝对上限：一句话里没标点/停顿时最多长到这里，再长强制换行）</span></div>
+      <div class="field"><label>热词</label><input type="text" id="setHotwords" class="grow" placeholder="用逗号分隔，提升专有名词识别"></div>
+      <div class="field"><label>模型包目录</label>
+        <input type="text" id="setPackDir" class="grow" placeholder="如 C:\Adobe\Speech-Model-Pack">
+        <button class="btn small ghost" id="btnPickPackDir" title="选择「语音识别模型包」根目录">浏览</button>
+        <button class="btn small ghost" id="btnCheckPack" title="检查模型包里的 python、两个识别模型与 SPX">检测</button>
+      </div>
+      <div class="field"><label></label><span class="hint" id="packHint" style="flex:1">识别音频 = Qwen3-ASR 0.6B + SPX 对齐；匹配文稿 = SenseVoice Small + SPX 对齐。路径需为纯英文。</span></div>
+      <div class="inline" style="margin:10px 0">
+        <label class="checkline"><input type="checkbox" id="setGpu">GPU 加速</label>
+        <label class="checkline"><input type="checkbox" id="setSnap">吸附静音边界</label>
+        <label class="checkline"><input type="checkbox" id="setStrip">去掉句末标点</label>
+      </div>
+      <div class="field"><label>文稿断句</label>
+        <select id="setMode" class="grow"><option value="auto">自动断句</option><option value="line">严格按行</option></select>
+      </div>
+      <div class="field"><label>导出范围</label>
+        <select id="setRange" class="grow">
+          <option value="auto">自动（有入点/出点就用）</option>
+          <option value="entire">整段序列</option>
+          <option value="inout">仅入点–出点</option>
+          <option value="select">仅选中片段</option>
+        </select>
+      </div>
+      <div class="field"><label>切分时长</label><input type="number" id="setSplitMax" min="15" max="300" step="5" style="width:64px"><span class="hint">秒 / 段（识别前按句子间静音切开，越长越省事，越短越保险）</span></div>
+      <div class="inline" style="margin:6px 0 2px">
+        <label class="checkline"><input type="checkbox" id="setAutoGap">完成后自动封闭间隙</label>
+        <span class="hint" style="margin-left:6px">阈值</span>
+        <input type="number" id="setGapMs" min="0" max="5000" step="10" style="width:60px">
+        <span class="hint">ms</span>
+      </div>
+      <div class="field"><label>缓存清理</label>
+        <label class="checkline"><input type="checkbox" id="setClean">自动清理 out/ 缓存</label>
+        <span class="hint" style="margin-left:6px">保留</span>
+        <input type="number" id="setCleanDays" min="1" max="90" step="1" style="width:56px">
+        <span class="hint">天</span>
+        <button class="btn small ghost" id="btnCleanNow" title="立即按当前保留天数清理一次 out/（导出音频、中间 json/srt、日志），结果写进日志">立即清理</button>
+      </div>
+      <div class="field"><label></label><span class="hint" id="cleanHint" style="flex:1;color:#77777f">每 6 小时检查一次；运行态文件、backup 和最近一小时动过的文件不删。</span></div>
+      <hr style="border:0;border-top:1px solid #3a3a40;margin:12px 0">
+      <div class="envline" id="envInfo">运行环境：检查中…</div>
+      <div class="btnrow"><button class="btn small" id="btnCheckEnv">重新检查环境</button></div>
+      <div class="envline" style="margin-top:9px;color:#77777f">安装目录：<span id="envRoot"></span></div>
+    </div>
+    <div class="foot">
+      <button class="btn ghost" id="btnSettingsClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- confirm -->
+<div class="overlay" id="confirmOverlay">
+  <div class="modal confirm" style="max-width:360px">
+    <h2 id="confirmTitle">请确认</h2>
+    <div class="body"><div class="msg" id="confirmMsg"></div></div>
+    <div class="foot">
+      <button class="btn ghost" id="confirmCancel">取消</button>
+      <button class="btn primary" id="confirmOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- help -->
+<div class="overlay" id="helpOverlay">
+  <div class="modal">
+    <h2>使用说明</h2>
+    <div class="body hint" style="font-size:11.5px;line-height:1.85;user-select:text">
+      <b style="color:#e8e8ea">① 识别音频</b><br>
+      长音频会先按“句子之间的静音”切成若干段再识别，切点不会落在一句话中间；单段最长多少秒可在设置 →「切分时长」调整（默认 60 秒）。<br>
+      把播放头放进序列，点“识别当前序列”。插件按“导出范围”导出 WAV：自动（有 In/Out 用 In/Out，否则整段）/ 整段序列 / 入点–出点 / 选中片段。生成的时间码就是时间线上的位置，不会从 0 重新开始。用「入点–出点」导出后会自动清除入点/出点。选「选中片段」时只取选中片段所在音轨的声音，其它音轨导出期间临时静音，导出后恢复。<br><br>
+      <b style="color:#e8e8ea">② 匹配文稿</b><br>
+      选择逐字稿后对齐。识别结果会先按文稿**逐字校正同音错字**（只改字、不动时间），再对齐；没读到的句子会标黄“未匹配”并默认不写入；音频里多出来的句子不会进入结果。文稿与音频明显对不上时只标未匹配并在日志里警告，不会把全文硬拉伸铺满时间线。<br><br>
+      <b style="color:#e8e8ea">③ 结果</b><br>
+      双击时间码可跳转播放头；可直接改文字、合并、删除、整体平移。<br>
+      “封闭间隙”会把短于设定毫秒数的缝隙用前一条的尾巴填满，尾巴最多顶到后一条的开头，不会重叠。勾选的行才会写入。<br><br>
+      <b style="color:#e8e8ea">关于字幕轨</b><br>
+      Premiere 的字幕轨一旦创建，脚本就读不到也删不掉。重复“写入字幕轨”会新增一条轨道。写错了请立即 Ctrl+Z 撤销；也可以先“写标记”在时间线上预览，确认后再写入。<br><br>
+      <b style="color:#e8e8ea">提示</b><br>
+      首次识别会加载模型（约 1 秒）；长音频需要等待。日志里出现红色报错时，请把日志内容反馈。
+    </div>
+    <div class="foot"><button class="btn primary" id="btnHelpClose">知道了</button></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script src="js/CSInterface.js"></script>
+<script src="js/cleanup.js"></script>
+<script src="js/panel.js"></script>
+</body>
+</html>

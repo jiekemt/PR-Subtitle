@@ -1,0 +1,29 @@
+﻿PR 字幕助手 1.7.0 安装与使用说明（三模型外置整合包 + Junction 安装版）
+=======================================================================
+
+【本包说明】
+  纯代码插件：panel/（CSXS、index.html、css、js、jsx 全部在此目录内）、asr/、presets/ 与安装脚本。
+  不再内置 Python 运行时与模型，不包含个人本地配置（设置在面板里按本机 localStorage 保存）。
+
+【安装步骤】
+  1. 解压到【纯英文路径】，例如 C:\Adobe\PR-Subtitle-1.7.0 或 D:\Tools\PR-Subtitle-1.7.0。
+  2. 完全退出 Adobe Premiere Pro。
+  3. 双击 install.bat（或右键 install.ps1 用 PowerShell 运行）。
+     安装器会在 %APPDATA%\Adobe\CEP\extensions\com.dsh.prsubtitle 建立 Junction，
+     直接指向本目录的 panel\ 文件夹，并开启 CEP PlayerDebugMode。
+
+【接入模型包】
+  1. 将 Speech-Model-Pack.zip 解压到【纯英文路径】（例如 C:\Speech-Model-Pack），路径不能含中文。
+  2. 重启 Premiere，菜单「窗口 > 扩展 > PR 字幕助手」。
+  3. 面板右上「设置（齿轮）」→「模型包目录」默认是 C:/Adobe/Speech-Model-Pack：
+     若你的解压位置不同，点「浏览/修改」改成你的目录，再点「检测」确认全部就绪。
+
+【功能分工】
+  - 识别音频页：Qwen3-ASR 0.6B（qwen3-asr-0.6b-q8_0）+ SPX Aligner，输出逐字字幕。
+  - 匹配文稿页：SenseVoice Small（sensevoice-small-q8_0）+ SPX Aligner，按标准文稿逐字校正并匹配时间。
+  - 字级时间统一由 SPX Aligner 输出；中文标准对齐表现最佳。
+
+【预热与卸载】
+  - 「匹配文稿」页的「预热对齐模型」可把 SPX 提前载入常驻服务（10 分钟空闲自动退出），就绪后按钮变绿。
+  - 卸载双击系统内相应命令或直接运行 cmd /c rmdir "%APPDATA%\Adobe\CEP\extensions\com.dsh.prsubtitle"，只删链接不动源码。
+  - 更新代码后如界面未变化：在面板菜单点「重载面板」或重开扩展。
